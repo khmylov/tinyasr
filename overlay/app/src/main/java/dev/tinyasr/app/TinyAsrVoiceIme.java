@@ -13,6 +13,7 @@ import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.text.InputType;
+import android.view.ContextThemeWrapper;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -34,23 +35,44 @@ public final class TinyAsrVoiceIme extends InputMethodService {
     private String language = "";
     private final Runnable timeout = () -> fail("Recognition timed out. Try again.");
 
+    private ContextThemeWrapper themedContext() {
+        boolean dark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        return new ContextThemeWrapper(this, dark
+                ? android.R.style.Theme_Material
+                : android.R.style.Theme_Material_Light);
+    }
+
     @Override public View onCreateInputView() {
-        LinearLayout panel = new LinearLayout(this);
+        ContextThemeWrapper context = themedContext();
+        LinearLayout panel = new LinearLayout(context);
+        android.content.res.TypedArray colors = context.obtainStyledAttributes(
+                new int[] { android.R.attr.colorBackground });
+        try {
+            boolean dark = (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            panel.setBackgroundColor(colors.getColor(0, dark
+                    ? android.graphics.Color.BLACK : android.graphics.Color.WHITE) | 0xFF000000);
+        } finally {
+            colors.recycle();
+        }
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(12 * getResources().getDisplayMetrics().density);
         panel.setPadding(pad, pad, pad, pad);
-        status = new TextView(this);
+        status = new TextView(context);
         status.setText("TinyASR — offline voice typing");
         panel.addView(status);
-        preview = new TextView(this);
+        preview = new TextView(context);
         preview.setMinLines(2);
         panel.addView(preview);
-        LinearLayout languages = new LinearLayout(this);
+        LinearLayout languages = new LinearLayout(context);
         addLanguage(languages, "Auto", "");
         addLanguage(languages, "EN", "en");
         addLanguage(languages, "RU", "ru");
         panel.addView(languages);
-        LinearLayout actions = new LinearLayout(this);
+        LinearLayout actions = new LinearLayout(context);
         start = button("Speak", () -> begin());
         stop = button("Done", () -> finishSpeech());
         actions.addView(start, weighted());
@@ -65,7 +87,7 @@ public final class TinyAsrVoiceIme extends InputMethodService {
         return new LinearLayout.LayoutParams(0, -2, 1f);
     }
     private Button button(String title, Runnable action) {
-        Button b = new Button(this);
+        Button b = new Button(themedContext());
         b.setText(title);
         b.setOnClickListener(v -> action.run());
         return b;
