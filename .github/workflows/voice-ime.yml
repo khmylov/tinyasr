@@ -20,39 +20,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Fetch upstream and apply overlay
-        run: |
-          git clone --depth 1 --branch v2.1 https://github.com/ampl0/tinyasr.git upstream
-          test "$(git -C upstream rev-parse --short=7 HEAD)" = c1355e6
-          python3 apply.py upstream
       - name: Build native engine
-        working-directory: upstream
         run: |
           sdkmanager 'platforms;android-34' 'build-tools;34.0.0' 'ndk;27.0.12077973' 'cmake;3.22.1'
           rustup target add aarch64-linux-android
+          # Fresh engine checkout in the disposable CI workspace only.
           rm -rf -- third_party/tinyasr
           bash scripts/build-engine.sh
-      - name: Stage complete v2.1 model catalogue
-        run: python3 stage-models.py upstream
+      - name: Stage EN/RU model assets
+        run: python3 stage-models.py .
       - name: Assemble full APK
-        working-directory: upstream
         run: |
           bash scripts/check-layout.sh
           gradle assembleFullDebug --no-daemon
-          mkdir -p ../output
-          cp app/build/outputs/apk/full/debug/*.apk ../output/tinyasr-full-voiceime-debug.apk
-          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose ../output/tinyasr-full-voiceime-debug.apk
+          mkdir -p output
+          cp app/build/outputs/apk/full/debug/*.apk output/tinyasr-full-voiceime-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose output/tinyasr-full-voiceime-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: tinyasr-full-voiceime
           path: output/tinyasr-full-voiceime-debug.apk
           if-no-files-found: error
-      - name: Archive modified source (without compiled binaries or model weights)
+      - name: Archive source and pinned native engine (without model weights)
         run: |
-          cp stage-models.py upstream/scripts/stage-voice-ime-models.py
-          cp README.md upstream/VOICE-IME-BUILD.md
-          tar --exclude=.git --exclude=.gradle --exclude=target --exclude=build --exclude=prebuilt --exclude='*.tzf' --exclude='*.onnx' --exclude='*.bin' --exclude='*.gz' -czf output/tinyasr-modified-source.tar.gz upstream
+          stage="$(mktemp -d)"
+          mkdir -p "$stage/tinyasr"
+          git archive HEAD | tar -xf - -C "$stage/tinyasr"
+          rm -rf -- "$stage/tinyasr/third_party/tinyasr"
+          mkdir -p "$stage/tinyasr/third_party/tinyasr"
+          git -C third_party/tinyasr archive HEAD | tar -xf - -C "$stage/tinyasr/third_party/tinyasr"
+          tar --exclude='*.tzf' --exclude='*.onnx' --exclude='*.bin' --exclude='*.tzf.gz' --exclude='*.onnx.gz' --exclude='*.bin.gz' -czf output/tinyasr-modified-source.tar.gz -C "$stage" tinyasr
+          rm -rf -- "$stage"
       - uses: actions/upload-artifact@v4
         with:
           name: tinyasr-modified-source
           path: output/tinyasr-modified-source.tar.gz
+          if-no-files-found: error

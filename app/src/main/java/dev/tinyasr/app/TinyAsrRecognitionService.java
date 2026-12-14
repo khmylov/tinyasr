@@ -100,14 +100,19 @@ public class TinyAsrRecognitionService extends RecognitionService {
                     callback.error(SpeechRecognizer.ERROR_SERVER);
                     return;
                 }
-                // Pin to one language when the caller asked for one; otherwise
-                // let the pack's languages compete. The engine's own pick is
-                // readily "en", so a fixed code is the safer default.
-                boolean fixed = !lang.isEmpty() && hasLang(models, lang);
+                // Restrict recognition to the two languages supported by this build.
+                // The native API falls back to all model languages if none of the
+                // requested codes match, so validate the model before creating a session.
+                if (!hasLang(models, "en") || !hasLang(models, "ru")) {
+                    Log.e(TAG, "Expected an EN/RU model: " + pack.getName());
+                    callback.error(SpeechRecognizer.ERROR_SERVER);
+                    return;
+                }
+                boolean fixed = "en".equals(lang) || "ru".equals(lang);
                 callback.readyForSpeech(new Bundle());
                 callback.beginningOfSpeech();
 
-                session = TinyAsr.nativeSessionNew(models, fixed ? lang : null,
+                session = TinyAsr.nativeSessionNew(models, fixed ? lang : "en,ru",
                         fixed ? lang : null, 0);
                 if (session == 0) {
                     callback.error(SpeechRecognizer.ERROR_SERVER);
@@ -233,6 +238,9 @@ public class TinyAsrRecognitionService extends RecognitionService {
 
     private File firstPack() {
         List<File> packs = ModelStore.packs(this);
+        for (File p : packs) {
+            if (p.getName().equalsIgnoreCase("en.tzf") || p.getName().equalsIgnoreCase("en-ru-uk.tzf")) return p;
+        }
         return packs.isEmpty() ? null : packs.get(0);
     }
 
